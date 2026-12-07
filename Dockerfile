@@ -1,7 +1,7 @@
 FROM node:24-bookworm-slim
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY --chown=node:node --chmod=644 package.json package-lock.json ./
 RUN npm ci --include=dev
 
 COPY tsconfig.json ./
