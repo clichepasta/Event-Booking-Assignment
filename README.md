@@ -4,17 +4,15 @@ General-admission inventory with five-minute holds, confirmation, early release,
 
 ## 1. Run the service and tests
 
-Use Node.js 22+ and PostgreSQL. Create two empty databases, one for the service and one for tests. The database role needs permission to create tables in the service database and schemas in the test database.
+Use Node.js 22+, npm, and a running PostgreSQL server. Create an empty database for the service. To install dependencies, build, initialize the schema, and start the API in one command, run:
 
 ```sh
-npm ci
-export DATABASE_URL='postgresql://localhost/event_booking'
-npm run db:init
-npm run build
-npm start
+DATABASE_URL='postgresql://localhost/event_booking' ./start.sh --init-db
 ```
 
-Set the URL for your local database and credentials. The server listens on port 3000 by default. Apply the schema once per fresh service database.
+Set the URL for your local database and credentials. Use `--init-db` once per fresh database. On subsequent runs, use `./start.sh` with the same `DATABASE_URL` and omit the flag. The API listens on port 3000 by default. If you already have a build, you can also run `npm start` with `DATABASE_URL` set.
+
+For tests, create a separate empty database with a role that can create schemas.
 
 ```sh
 export TEST_DATABASE_URL='postgresql://localhost/event_booking_test'
@@ -49,19 +47,21 @@ Read the brief and compared concurrency and expiry strategies before coding. Bui
 
 All reservation mutations lock the same event row. The lock, decision, and write use one connection and one transaction. At `READ COMMITTED`, a separate statement after lock acquisition sees the preceding writer's committed changes. Admission adds seats only when capacity permits. Confirmation preserves occupied quantity, and release or expiry reduces it. Different events can proceed independently. PostgreSQL coordinates the lock across app processes and rolls back incomplete transactions when connections end.
 
-Verified with PostgreSQL 17.12. The two-process burst produced 10 successful holds and 40 conflicts. An independent SQL query verified exactly 10 active hold rows totaling 10 seats and matched the row IDs to successful responses. Further tests cover concurrent confirmation and release, rollback after a failed write, expiration during a lock wait, and restart persistence.
+Verified with PostgreSQL 17.12. All 14 test entries passed on the latest full run, and the focused concurrency test passed separately. The two-process burst produced 10 successful holds and 40 conflicts. An independent SQL query verified exactly 10 active hold rows totaling 10 seats and matched the row IDs to successful responses. The full suite also checks validation, duplicate confirmation, confirmation versus release, rollback, expiration during a lock wait, and restart persistence.
 
 ## 5. Hold expiration
 
-A held reservation consumes seats while `expires_at > cutoff`. At equality the seats are free. Mutations sample PostgreSQL's clock after acquiring the event lock. The event read uses a single statement-time cutoff. Confirmation is judged at the locked decision and can commit immediately afterward. The original deadline has no effect on a confirmed booking. In-memory timers disappear on restart, and scheduled cleanup can lag. Timestamp comparisons make seats available without either mechanism.
+A held reservation consumes seats while `expires_at > cutoff`. At equality the seats are free. Mutations sample `clock_timestamp()` once in a separate SQL statement after acquiring the event lock. A pending hold whose confirmation waits past its deadline returns `410`. The event read uses `statement_timestamp()` for its cutoff. A confirmation decided before expiry can commit afterward, and the original deadline has no effect on a confirmed booking. In-memory timers disappear on restart, and scheduled cleanup can lag. Timestamp comparisons make seats available without either mechanism.
 
 ## 6. Learning
 
-The integration suite checks the effect of reading capacity after a lock wait and the difference between database decision time and transaction-start time. The first integration run also exposed that PostgreSQL `SUM(integer)` returns `bigint`. An explicit integer parameter type lets the hold query use the same quantity for both comparison and insertion. Candidate reflection on what was personally new is pending review.
+The review traced two competing requests through separate lock and availability statements, then checked which PostgreSQL timestamp functions would preserve the expiry rule after a lock wait. The integration suite observes PostgreSQL lock contention and independently verifies persisted reservation quantities. The first integration run also exposed that PostgreSQL `SUM(integer)` returns `bigint`. An explicit integer parameter type resolved the inference conflict in the conditional insert.
+
+**Personal reflection to complete before submission** — Which of these details was new to you, and how did you verify it?
 
 ## 7. Working with AI
 
-See [AI-DECISIONS.md](AI-DECISIONS.md) for approval and verification evidence. The [Codex conversation export](ai-transcripts/codex-conversation.md) captures the assignment thread through the implementation and verification update. Refresh the export after the final handoff and add any other assignment AI conversations before submission.
+AI helped compare designs, implement the service in slices, and work through the two-instance lock sequence and post-lock expiry decision. See [AI-DECISIONS.md](AI-DECISIONS.md) for the decisions and verification evidence. The [Codex conversation export](ai-transcripts/codex-conversation.md) includes implementation, setup, and the later technical review. Include any additional assignment AI conversations and refresh the export if work continues before submission.
 
 ## 8. Assumptions and limitations
 
