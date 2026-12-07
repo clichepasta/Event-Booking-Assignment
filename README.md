@@ -4,18 +4,37 @@ General-admission inventory with five-minute holds, confirmation, early release,
 
 ## 1. Run the service and tests
 
-Use Node.js 22+, npm, and a running PostgreSQL server. Create an empty database for the service. To install dependencies, build, initialize the schema, and start the API in one command, run:
+### Quick start with Docker
+
+Install and start Docker with Compose. From the cloned project directory, run this in a shell such as Git Bash or WSL on Windows:
 
 ```sh
-DATABASE_URL='postgresql://localhost/event_booking' ./start.sh --init-db
+./start.sh
 ```
 
-Set the URL for your local database and credentials. Use `--init-db` once per fresh database. On subsequent runs, use `./start.sh` with the same `DATABASE_URL` and omit the flag. The API listens on port 3000 by default. If you already have a build, you can also run `npm start` with `DATABASE_URL` set.
+The script builds the Node.js app, starts PostgreSQL, and initializes the schema on the first run. The API is available at `http://localhost:3000`. Use `PORT=3001 ./start.sh` if port 3000 is busy. Stop the stack with Ctrl+C. The database volume persists between runs.
 
-For tests, create a separate empty database with a role that can create schemas.
+### Run with your own PostgreSQL
+
+For this option, install Node.js 22+ with npm and start PostgreSQL. If your PostgreSQL user can create databases, run:
 
 ```sh
-export TEST_DATABASE_URL='postgresql://localhost/event_booking_test'
+createdb event_booking
+export DATABASE_URL='postgresql://localhost:5432/event_booking'
+./start.sh --init-db
+```
+
+If you create the database through pgAdmin or another PostgreSQL client, skip `createdb` and use that database name in `DATABASE_URL`. If your setup requires credentials, use the form `postgresql://USER:PASSWORD@localhost:5432/event_booking` with your own values.
+
+The script installs dependencies, builds the service, and applies the schema with `--init-db`. The API listens at `http://localhost:3000` by default. On subsequent runs, use `./start.sh` with the same `DATABASE_URL` and omit `--init-db`. If you already have a build, you can also run `npm start`.
+
+### Run the tests
+
+Use Node.js 22+ and a separate PostgreSQL test database with a role that can create schemas. Run `npm ci` if you used Docker or skipped the local startup script.
+
+```sh
+createdb event_booking_test
+export TEST_DATABASE_URL='postgresql://localhost:5432/event_booking_test'
 npm test
 npm run test:concurrency
 ```
